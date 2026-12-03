@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Berryland</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<style>
+  html, body {
+    margin: 0;
+    min-height: 100vh;
+    background: #2a1d10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+<script>
+// ============================================================================
+// CONFIGURACIÓN
+// ============================================================================
+const W = 1200, H = 783;
+const TOTAL = 8;
+
+const ARCHIVO_FONDO = "fondomapa.JPG";
+const ARCHIVO_MAPA  = "mapa_c.png";
+
+const ARCHIVOS_TERRITORIOS = [
+  "capitalberryland.png",   // 0 Rosa
+  "camposdelaflor.png",     // 1 Morada
+  "puertoamber.png",        // 2 Naranja
+  "ruinasdeseron.png",      // 3 Roja
+  "bosqueaurol.png",        // 4 Verde
+  "laboratorios_centrales.png", // 5 Amarilla
+  "montanasdeciren.png",    // 6 Azul
+  "craterorigon.png"        // 7 Negra
+];
+
+const ARCHIVOS_FLORES = [
+  "florrosa.png", "flormorada.png", "flornaranja.png", "florroja.png",
+  "florverde.png", "floramarilla.png", "florazul.png", "flornegra.png"
+];
+
+const FUENTE = 'Georgia, "Palatino Linotype", Palatino, "Book Antiqua", "Times New Roman", serif';
+
+const NOMBRES_FLORES = ["Rosa", "Morada", "Naranja", "Roja", "Verde", "Amarilla", "Azul", "Negra"];
+
+const NOMBRES_TERRITORIOS = [
+  "Capital Berryland", "Campos de la Flor", "Puerto Ambar", "Ruinas de Seren",
+  "Bosque de Aurel", "Laboratorios Centrales", "Montañas de Ciren", "Cráter Origen"
+];
+
+const DESCRIPCIONES = [
+  "Pétalos rosados de textura aterciopelada. La flor más cultivada de la capital.",
+  "Forma mantos violeta que cubren los Campos de la Flor en temporada.",
+  "Florece en las rocas del puerto, donde el viento marino la mantiene abierta.",
+  "Brota de las grietas de las ruinas, como si se alimentara de la historia del lugar.",
+  "Apenas distinguible del follaje. Los guías la buscan para orientarse.",
+  "Cultivada bajo control en los Laboratorios Centrales para investigación.",
+  "Crece en las laderas de Ciren, a gran altura y con poca agua.",
+  "Aparece solo en las paredes del Cráter Origen. Su origen es un misterio."
+];
+
+const PROPIEDADES = [
+  ["Floración diurna", "Efecto calmante al infusionarse", "Crece junto a los muros"],
+  ["Se cosecha en luna llena", "Tinte natural morado", "Alta concentración de polen"],
+  ["Resistente a la sal", "Atrae aves costeras", "Aceite ligeramente dulce"],
+  ["Aroma intenso", "Asociada a antiguos rituales", "Crece entre escombros"],
+  ["Camuflaje natural", "Prefiere sombra densa", "Floración muy breve"],
+  ["Estudiada en laboratorio", "Compuestos reactivos", "Pétalos translúcidos"],
+  ["Resiste bajo cero", "Florece sobre la nieve", "Fragancia mentolada"],
+  ["Crece sin luz solar", "Pétalos absorben el calor", "Muy rara"]
+];
+
+const ALIADO = [1, 0, 0, 7, 6, 7, 4, 5];
+const MOTIVO_ALIADO = [
+  "Comercio floral", "Cosecha real", "Ruta marítima", "Culto antiguo",
+  "Senda de guías", "Análisis térmico", "Paso de montaña", "Energía geotérmica"
+];
+
+const RIVAL = [5, 5, 3, 2, 5, 1, 7, 0];
+const MOTIVO_RIVAL = [
+  "Control de patentes", "Extracción forzada", "Bloqueo costero", "Asedio portuario",
+  "Tala experimental", "Monopolio químico", "Falla sísmica", "Amenaza latente"
+];
+
+// Colores RGB de cada variante
+const COLORES = [
+  [255, 165, 195], [210, 155, 255], [255, 185, 110], [255, 125, 125],
+  [160, 235, 135], [255, 235, 130], [145, 195, 255], [215, 200, 240]
+];
+
+// Frecuencias (Hz) de cada flor
+const NOTAS = [523.25, 587.33, 659.25, 739.99, 783.99, 880.00, 987.77, 1046.50];
+
+// ============================================================================
+// ESTADO
+// ============================================================================
+let fondoMapaRaw, mapaCRaw;
+let terrRaw = [], florRaw = [];
+
+let fondoMapa, mapaSepia;
+let territorios = [], floresColor = [], floresSepia = [], iconosFlores = [];
+
+let florCenterX = [], florCenterY = [], florRadio = [];
+let centroX = [], centroY = [], zoomTerritorio = [];
+let puntosTerritorios = [];
+
+let brillitos = [];
+let polvoAmbiente = [];
+
+let marcoX, marcoY, marcoW, marcoH;
+
+let florActiva = -1, florSecundaria = -1, florHover = -1, territorioHover = -1;
+let brilloActual = 0, brilloSecundario = 0, progresoRuta = 0, brilloVistaCompleta = 0;
+
+let vistaCompleta = false;
+let lupaActiva = false;
+let sonidoActivo = true;
+let modoCalibrar = false;
+
+let zoomActivo = false;
+let zoomActual = 1, zoomObjetivo = 1;
+let camX, camY, camObjX, camObjY;
+let parallaxX = 0, parallaxY = 0;
+
+let actx = null;
+
+// ============================================================================
+// CARGA
+// ============================================================================
+function preload() {
+  fondoMapaRaw = loadImage(ARCHIVO_FONDO);
+  mapaCRaw = loadImage(ARCHIVO_MAPA);
+  for (let i = 0; i < TOTAL; i++) {
+    terrRaw[i] = loadImage(ARCHIVOS_TERRITORIOS[i]);
+    florRaw[i] = loadImage(ARCHIVOS_FLORES[i]);
+  }
+}
+
+function setup() {
+  createCanvas(W, H);
+  pixelDensity(1);
+  document.querySelector("canvas").addEventListener("contextmenu", e => e.preventDefault());
+
+  camX = W * 0.5; camY = H * 0.5;
+  camObjX = camX; camObjY = camY;
+
+  fondoMapa = fondoMapaRaw;
+  fondoMapa.resize(W, H);
+
+  mapaCRaw.resize(W, H);
+  mapaSepia = convertirASepiaSoloRecorte(mapaCRaw);
+
+  for (let i = 0; i < TOTAL; i++) {
+    florCenterX[i] = 52 + i * 52;
+    florCenterY[i] = H - 68;
+    florRadio[i] = 24;
+    zoomTerritorio[i] = 1.8;
+    puntosTerritorios[i] = [];
+
+    // Territorio
+    const t = terrRaw[i];
+    t.resize(W, H);
+    territorios[i] = limpiarFondoRecorte(t);
+    territorios[i].loadPixels();
+    extraerPuntosTerritorio(territorios[i], puntosTerritorios[i], i);
+
+    // Flor
+    const f = florRaw[i];
+    f.resize(W, H);
+    const limpiaColor = limpiarFondoRecorte(f);
+    const limpiaSepia = convertirASepiaSoloRecorte(f);
+    const lim = obtenerLimitesTransparentes(limpiaColor);
+
+    const spriteColor = limpiaColor.get(lim[0], lim[1], lim[2], lim[3]);
+    const spriteSepia = limpiaSepia.get(lim[0], lim[1], lim[2], lim[3]);
+
+    const escala = 42.0 / max(spriteColor.width, spriteColor.height);
+    const nw = max(1, round(spriteColor.width * escala));
+    const nh = max(1, round(spriteColor.height * escala));
+    spriteColor.resize(nw, nh);
+    spriteSepia.resize(nw, nh);
+
+    floresColor[i] = spriteColor;
+    floresSepia[i] = spriteSepia;
+    iconosFlores[i] = spriteColor.get();
+  }
+
+  calcularMarcoFlores();
+
+  for (let i = 0; i < 42; i++) polvoAmbiente.push(new ParticulaAmbiente());
+}
+
+// ============================================================================
+// DIBUJO PRINCIPAL
+// ============================================================================
+function draw() {
+  blendMode(BLEND);
+
+  parallaxX = lerp(parallaxX, map(mouseX, 0, width, -1, 1), 0.06);
+  parallaxY = lerp(parallaxY, map(mouseY, 0, height, -1, 1), 0.06);
+
+  zoomActual = lerp(zoomActual, zoomObjetivo, 0.09);
+  camX = lerp(camX, camObjX, 0.09);
+  camY = lerp(camY, camObjY, 0.09);
+
+  const fondoOffX = -parallaxX * 5, fondoOffY = -parallaxY * 5;
+  const mapaOffX = parallaxX * 3.5, mapaOffY = parallaxY * 3.5;
+
+  // 1. Fondo
+  push();
+  noTint();
+  imageMode(CENTER);
+  if (fondoMapa) {
+    const fz = 1 + (zoomActual - 1) * 0.22;
+    image(fondoMapa, width * 0.5 + fondoOffX, height * 0.5 + fondoOffY,
+          (width + 24) * fz, (height + 24) * fz);
+  } else {
+    background(245, 236, 220);
+  }
+  pop();
+
+  // Hover
+  florHover = detectarHoverFlor(mapaOffX, mapaOffY);
+  if (florHover === -1 && !estaSobreTarjeta(mouseX, mouseY)) {
+    territorioHover = detectarTerritorioEn(screenToMapX(mouseX), screenToMapY(mouseY));
+  } else {
+    territorioHover = -1;
+  }
+  const idxHover = (florHover !== -1) ? florHover : territorioHover;
+
+  // Interpolaciones
+  brilloVistaCompleta = lerp(brilloVistaCompleta, vistaCompleta ? 1 : 0, 0.12);
+  brilloActual = lerp(brilloActual, (florActiva !== -1 && !vistaCompleta) ? 1 : 0, 0.15);
+  brilloSecundario = lerp(brilloSecundario, (florSecundaria !== -1 && !vistaCompleta) ? 1 : 0, 0.15);
+  progresoRuta = lerp(progresoRuta, (florActiva !== -1 && florSecundaria === -1 && !vistaCompleta) ? 1 : 0, 0.08);
+
+  // 2. Mapa y territorios
+  push();
+  translate(width * 0.5 + mapaOffX, height * 0.5 + mapaOffY);
+  scale(zoomActual);
+  translate(-camX, -camY);
+
+  if (mapaSepia) image(mapaSepia, 0, 0);
+
+  if (brilloVistaCompleta > 0.01) {
+    for (let i = 0; i < TOTAL; i++) iluminarTerritorio(i, brilloVistaCompleta * 0.92);
+    generarBrillitosVistaCompleta();
+  }
+
+  if (!vistaCompleta && idxHover !== -1 && idxHover !== florActiva && idxHover !== florSecundaria) {
+    const pulso = 0.28 + 0.10 * sin(frameCount * 0.09);
+    iluminarTerritorio(idxHover, pulso);
+  }
+
+  if (florActiva !== -1 && brilloActual > 0.01) iluminarTerritorio(florActiva, brilloActual);
+  if (florSecundaria !== -1 && brilloSecundario > 0.01) iluminarTerritorio(florSecundaria, brilloSecundario);
+
+  if (!vistaCompleta && florActiva !== -1) {
+    if (florSecundaria !== -1 && brilloSecundario > 0.05) {
+      dibujarArcoCombinacion(florActiva, florSecundaria, min(brilloActual, brilloSecundario));
+    } else if (progresoRuta > 0.02) {
+      dibujarRutasDiplomacia(florActiva, progresoRuta);
+    }
+  }
+
+  if (vistaCompleta || (florActiva !== -1 && brilloActual > 0.01)) {
+    actualizarYDibujarBrillitos(vistaCompleta ? brilloVistaCompleta : brilloActual);
+  } else {
+    brillitos = [];
+  }
+  pop();
+
+  // 3. Flores inferiores
+  push();
+  translate(mapaOffX, mapaOffY);
+  dibujarMarcoFlores();
+  for (let i = 0; i < TOTAL; i++) {
+    if (floresSepia[i]) {
+      push();
+      imageMode(CENTER);
+      image(floresSepia[i], florCenterX[i], florCenterY[i]);
+      pop();
+    }
+  }
+  if (brilloVistaCompleta > 0.01) {
+    for (let i = 0; i < TOTAL; i++) iluminarFlor(i, brilloVistaCompleta);
+  }
+  if (!vistaCompleta && idxHover !== -1 && idxHover !== florActiva && idxHover !== florSecundaria) {
+    iluminarFlor(idxHover, 0.65);
+  }
+  if (florActiva !== -1 && brilloActual > 0.01) iluminarFlor(florActiva, brilloActual);
+  if (florSecundaria !== -1 && brilloSecundario > 0.01) iluminarFlor(florSecundaria, brilloSecundario);
+
+  if (modoCalibrar) dibujarGuiaCalibracion();
+  pop();
+
+  // 4. Polvo
+  actualizarYDibujarPolvoAmbiente();
+
+  // 5. Tarjetas
+  if (vistaCompleta && brilloVistaCompleta > 0.05) {
+    dibujarTarjetaVistaCompleta(brilloVistaCompleta);
+  } else if (florActiva !== -1 && brilloActual > 0.01) {
+    if (florSecundaria !== -1 && brilloSecundario > 0.05) {
+      dibujarTarjetaCombinacion(florActiva, florSecundaria, min(brilloActual, brilloSecundario));
+    } else {
+      dibujarTarjetaInformacion(florActiva, brilloActual);
+    }
+  }
+
+  // 6. Tooltip
+  if (idxHover !== -1) dibujarTooltipHover(idxHover);
+
+  // 7. Lupa
+  if (lupaActiva) dibujarLupaCartografica();
+
+  actualizarCursor(idxHover);
+}
+
+// ============================================================================
+// CÁMARA
+// ============================================================================
+function enfocarTerritorio(i) {
+  zoomActivo = true;
+  zoomObjetivo = zoomTerritorio[i];
+  const pX = width * 0.37, pY = height * 0.45;
+  const nX = centroX[i] - (pX - width * 0.5) / zoomObjetivo;
+  const nY = centroY[i] - (pY - height * 0.5) / zoomObjetivo;
+  camObjX = constrain(nX, width * 0.22, width * 0.82);
+  camObjY = constrain(nY, height * 0.20, height * 0.80);
+}
+
+function enfocarParTerritorios(a, b) {
+  zoomActivo = true;
+  zoomObjetivo = 1.35;
+  const mX = (centroX[a] + centroX[b]) * 0.5;
+  const mY = (centroY[a] + centroY[b]) * 0.5;
+  const pX = width * 0.38, pY = height * 0.45;
+  const nX = mX - (pX - width * 0.5) / zoomObjetivo;
+  const nY = mY - (pY - height * 0.5) / zoomObjetivo;
+  camObjX = constrain(nX, width * 0.25, width * 0.78);
+  camObjY = constrain(nY, height * 0.25, height * 0.75);
+}
+
+function resetearCamara() {
+  zoomActivo = false;
+  zoomObjetivo = 1;
+  camObjX = width * 0.5;
+  camObjY = height * 0.5;
+}
+
+function screenToMapX(sx) {
+  return (sx - width * 0.5 - parallaxX * 3.5) / zoomActual + camX;
+}
+
+function screenToMapY(sy) {
+  return (sy - height * 0.5 - parallaxY * 3.5) / zoomActual + camY;
+}
+
+function detectarTerritorioEn(mx, my) {
+  const ix = floor(mx), iy = floor(my);
+  if (ix < 0 || ix >= W || iy < 0 || iy >= H) return -1;
+
+  let mejor = -1, mejorD = 999999;
+  for (let i = 0; i < TOTAL; i++) {
+    const t = territorios[i];
+    if (t && t.pixels.length > 0 && t.pixels[(iy * t.width + ix) * 4 + 3] > 35) {
+      const d = dist(mx, my, centroX[i], centroY[i]);
+      if (d < mejorD) { mejorD = d; mejor = i; }
+    }
+  }
+  return mejor;
+}
+
+function estaSobreTarjeta(sx, sy) {
+  if (vistaCompleta && brilloVistaCompleta > 0.05) {
+    return sx >= width * 0.685 && sx <= width * 0.985 && sy >= height * 0.785 && sy <= height * 0.975;
+  }
+  if (florActiva !== -1 && brilloActual > 0.05) {
+    if (florSecundaria !== -1) {
+      return sx >= width * 0.685 && sx <= width * 0.985 && sy >= height * 0.640 && sy <= height * 0.975;
+    }
+    return sx >= width * 0.685 && sx <= width * 0.985 && sy >= height * 0.615 && sy <= height * 0.975;
+  }
+  return false;
+}
+
+// ============================================================================
+// RUTAS Y ARCO
+// ============================================================================
+function dibujarRutasDiplomacia(origen, progreso) {
+  const aliado = ALIADO[origen], rival = RIVAL[origen];
+  dibujarCurvaPunteada(centroX[origen], centroY[origen], centroX[aliado], centroY[aliado],
+    color(76, 128, 72, 220 * progreso), "Aliado: " + MOTIVO_ALIADO[origen], progreso, -35);
+  dibujarCurvaPunteada(centroX[origen], centroY[origen], centroX[rival], centroY[rival],
+    color(168, 48, 42, 225 * progreso), "Conflicto: " + MOTIVO_RIVAL[origen], progreso, 35);
+}
+
+function dibujarCurvaPunteada(x1, y1, x2, y2, c, etiqueta, progreso, curvatura) {
+  const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = max(1, dist(x1, y1, x2, y2));
+  const nx = -dy / len, ny = dx / len;
+  const cx = mx + nx * curvatura, cy = my + ny * curvatura;
+
+  const pasos = 34;
+  const visibles = int(pasos * progreso);
+
+  push();
+  stroke(c);
+  strokeWeight(2.2 / zoomActual);
+  for (let i = 0; i < visibles; i += 2) {
+    const t0 = i / pasos, t1 = min(1, (i + 1) / pasos);
+    line(bezierPoint(x1, cx, cx, x2, t0), bezierPoint(y1, cy, cy, y2, t0),
+         bezierPoint(x1, cx, cx, x2, t1), bezierPoint(y1, cy, cy, y2, t1));
+  }
+
+  if (progreso > 0.85) {
+    noStroke();
+    fill(c);
+    const rP = (5 + sin(frameCount * 0.12) * 1.5) / zoomActual;
+    ellipse(x2, y2, rP * 2, rP * 2);
+
+    const lx = bezierPoint(x1, cx, cx, x2, 0.52);
+    const ly = bezierPoint(y1, cy, cy, y2, 0.52);
+    push();
+    translate(lx, ly);
+    scale(1 / zoomActual);
+    fuente(11);
+    textAlign(CENTER, CENTER);
+    const anchoEt = textWidth(etiqueta) + 12;
+    fill(250, 241, 224, 225);
+    stroke(red(c), green(c), blue(c), 160);
+    strokeWeight(1);
+    rect(-anchoEt * 0.5, -10, anchoEt, 20, 6);
+    fill(c);
+    noStroke();
+    text(etiqueta, 0, -1);
+    pop();
+  }
+  pop();
+}
+
+function dibujarArcoCombinacion(a, b, intensidad) {
+  const x1 = centroX[a], y1 = centroY[a];
+  const x2 = centroX[b], y2 = centroY[b];
+  const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5 - 42;
+  const cMezcla = lerpColor(colorFlor(a), colorFlor(b), 0.5);
+
+  push();
+  noFill();
+  stroke(red(cMezcla), green(cMezcla), blue(cMezcla), 210 * intensidad);
+  strokeWeight(2.6 / zoomActual);
+  bezier(x1, y1, mx, my, mx, my, x2, y2);
+
+  const fx = bezierPoint(x1, mx, mx, x2, 0.5);
+  const fy = bezierPoint(y1, my, my, y2, 0.5);
+  noStroke();
+  fill(red(cMezcla), green(cMezcla), blue(cMezcla), 95 * intensidad);
+  const pulso = (18 + sin(frameCount * 0.14) * 5) / zoomActual;
+  ellipse(fx, fy, pulso, pulso);
+  fill(255, 250, 235, 230 * intensidad);
+  ellipse(fx, fy, 7 / zoomActual, 7 / zoomActual);
+  pop();
+}
+
+// ============================================================================
+// TARJETAS Y TOOLTIP
+// ============================================================================
+function dibujarTarjetaInformacion(i, intensidad) {
+  const x = width * 0.685, y = height * 0.615;
+  const w = width * 0.300, h = height * 0.360;
+
+  const cafeOscuro = color(74, 42, 18, 255 * intensidad);
+  const cafeMedio  = color(108, 64, 30, 255 * intensidad);
+  const bordeCafe  = color(135, 92, 52, 210 * intensidad);
+  const fondoPerg  = color(250, 241, 224, 244 * intensidad);
+
+  push();
+  dibujarMarcoPergamino(x, y, w, h, fondoPerg, bordeCafe, intensidad);
+
+  const margenX = x + 14;
+  let anchoTexto = w - 28;
+
+  if (iconosFlores[i]) {
+    const tam = 34;
+    tint(255, 255 * intensidad);
+    image(iconosFlores[i], x + w - tam - 12, y + 10, tam, tam);
+    noTint();
+    anchoTexto -= 36;
+  }
+
+  fuente(18);
+  textAlign(LEFT, TOP);
+  fill(cafeOscuro);
+  text(NOMBRES_FLORES[i] + " (" + NOMBRES_TERRITORIOS[i] + ")", margenX, y + 11, anchoTexto, 44);
+
+  let cy = y + 50;
+  stroke(red(bordeCafe), green(bordeCafe), blue(bordeCafe), 130 * intensidad);
+  line(margenX, cy, x + w - 14, cy);
+  cy += 8;
+
+  fuente(13);
+  textLeading(16);
+  noStroke();
+  fill(cafeOscuro);
+  text("Descripción: " + DESCRIPCIONES[i], margenX, cy, w - 28, 56);
+  cy += 54;
+
+  fill(cafeMedio);
+  text("Propiedades:", margenX, cy);
+  cy += 16;
+  for (const p of PROPIEDADES[i]) {
+    text("• " + p, margenX + 6, cy, w - 34, 20);
+    cy += 16;
+  }
+
+  cy += 4;
+  stroke(red(bordeCafe), green(bordeCafe), blue(bordeCafe), 100 * intensidad);
+  line(margenX, cy, x + w - 14, cy);
+  cy += 6;
+
+  fuente(11);
+  noStroke();
+  fill(68, 112, 64, 255 * intensidad);
+  text("Aliado: " + NOMBRES_TERRITORIOS[ALIADO[i]] + " (" + MOTIVO_ALIADO[i] + ")", margenX, cy);
+  cy += 15;
+  fill(156, 46, 40, 255 * intensidad);
+  text("Rival: " + NOMBRES_TERRITORIOS[RIVAL[i]] + " (" + MOTIVO_RIVAL[i] + ")", margenX, cy);
+  pop();
+}
+
+function dibujarTarjetaCombinacion(a, b, intensidad) {
+  const x = width * 0.685, y = height * 0.640;
+  const w = width * 0.300, h = height * 0.335;
+
+  const cafeOscuro = color(74, 42, 18, 255 * intensidad);
+  const cafeMedio  = color(108, 64, 30, 255 * intensidad);
+  const bordeCafe  = color(135, 92, 52, 210 * intensidad);
+  const fondoPerg  = color(250, 241, 224, 244 * intensidad);
+
+  push();
+  dibujarMarcoPergamino(x, y, w, h, fondoPerg, bordeCafe, intensidad);
+
+  const margenX = x + 14;
+  if (iconosFlores[a] && iconosFlores[b]) {
+    tint(255, 255 * intensidad);
+    image(iconosFlores[a], x + w - 66, y + 10, 26, 26);
+    image(iconosFlores[b], x + w - 38, y + 10, 26, 26);
+    noTint();
+  }
+
+  fuente(18);
+  textAlign(LEFT, TOP);
+  fill(cafeOscuro);
+  text("Sinergia: " + NOMBRES_FLORES[a] + " + " + NOMBRES_FLORES[b], margenX, y + 11, w - 82, 42);
+
+  let cy = y + 48;
+  stroke(red(bordeCafe), green(bordeCafe), blue(bordeCafe), 130 * intensidad);
+  line(margenX, cy, x + w - 14, cy);
+  cy += 8;
+
+  fuente(11);
+  noStroke();
+  fill(cafeMedio);
+  text(NOMBRES_TERRITORIOS[a] + "  &  " + NOMBRES_TERRITORIOS[b], margenX, cy);
+  cy += 18;
+
+  const s = obtenerSinergia(a, b);
+  fuente(13);
+  textLeading(16);
+  fill(cafeOscuro);
+  text("Compuesto: " + s[0], margenX, cy, w - 28, 66);
+  cy += 64;
+
+  fill(cafeMedio);
+  text("Efectos combinados:", margenX, cy);
+  cy += 17;
+  text("• " + s[1], margenX + 6, cy, w - 34, 20);
+  cy += 17;
+  text("• " + s[2], margenX + 6, cy, w - 34, 20);
+  pop();
+}
+
+function dibujarTarjetaVistaCompleta(intensidad) {
+  const x = width * 0.685, y = height * 0.785;
+  const w = width * 0.300, h = height * 0.190;
+
+  const cafeOscuro = color(74, 42, 18, 255 * intensidad);
+  const bordeCafe  = color(135, 92, 52, 210 * intensidad);
+  const fondoPerg  = color(250, 241, 224, 244 * intensidad);
+
+  push();
+  dibujarMarcoPergamino(x, y, w, h, fondoPerg, bordeCafe, intensidad);
+
+  const margenX = x + 14;
+  fuente(18);
+  textAlign(LEFT, TOP);
+  fill(cafeOscuro);
+  text("Berryland en Floración Plena", margenX, y + 12);
+
+  stroke(red(bordeCafe), green(bordeCafe), blue(bordeCafe), 130 * intensidad);
+  line(margenX, y + 38, x + w - 14, y + 38);
+
+  noStroke();
+  fuente(13);
+  textLeading(16);
+  text("Los ocho territorios botánicos de Berryland resplandecen simultáneamente mostrando la distribución completa de sus variantes.",
+       margenX, y + 46, w - 28, 85);
+  pop();
+}
+
+function dibujarTooltipHover(i) {
+  const etiqueta = NOMBRES_FLORES[i] + " · " + NOMBRES_TERRITORIOS[i];
+  push();
+  fuente(13);
+  const boxW = textWidth(etiqueta) + 22;
+  const boxH = 28;
+  const tx = constrain(mouseX + 14, 10, width - boxW - 10);
+  const ty = constrain(mouseY - boxH - 10, 10, height - boxH - 10);
+
+  dibujarMarcoPergamino(tx, ty, boxW, boxH, color(252, 244, 228, 242), color(135, 92, 52, 210), 1);
+
+  noStroke();
+  textAlign(LEFT, CENTER);
+  fill(74, 42, 18);
+  text(etiqueta, tx + 11, ty + boxH * 0.5 - 1);
+  pop();
+}
+
+function dibujarMarcoPergamino(x, y, w, h, fondo, borde, intensidad) {
+  noStroke();
+  fill(65, 38, 16, 32 * intensidad);
+  rect(x + 3, y + 3, w, h, 10);
+
+  fill(fondo);
+  stroke(borde);
+  strokeWeight(1.6);
+  rect(x, y, w, h, 10);
+
+  noFill();
+  stroke(red(borde), green(borde), blue(borde), 105 * intensidad);
+  strokeWeight(1);
+  rect(x + 4, y + 4, w - 8, h - 8, 7);
+}
+
+// ============================================================================
+// LUPA (2X)
+// ============================================================================
+function dibujarLupaCartografica() {
+  const tam = 186, radio = 93, fs = 93;
+
+  const sx = constrain(mouseX - fs / 2, 0, width - fs);
+  const sy = constrain(mouseY - fs / 2, 0, height - fs);
+  const recorte = get(sx, sy, fs, fs);
+
+  const lx = constrain(mouseX, radio + 10, width - radio - 10);
+  const ly = constrain(mouseY, radio + 10, height - radio - 10);
+
+  push();
+  noStroke();
+  fill(45, 24, 10, 65);
+  ellipse(lx + 4, ly + 5, tam + 6, tam + 6);
+
+  // Recorte circular con la imagen ampliada
+  drawingContext.save();
+  drawingContext.beginPath();
+  drawingContext.arc(lx, ly, radio - 3, 0, TWO_PI);
+  drawingContext.clip();
+  imageMode(CENTER);
+  image(recorte, lx, ly, tam, tam);
+  drawingContext.restore();
+
+  noFill();
+  stroke(88, 52, 22);
+  strokeWeight(5);
+  ellipse(lx, ly, tam - 2, tam - 2);
+  stroke(214, 178, 118);
+  strokeWeight(2);
+  ellipse(lx, ly, tam - 3, tam - 3);
+
+  stroke(92, 54, 22, 85);
+  strokeWeight(1);
+  line(lx - 10, ly, lx + 10, ly);
+  line(lx, ly - 10, lx, ly + 10);
+  pop();
+}
+
+// ============================================================================
+// INTERACCIÓN
+// ============================================================================
+function mousePressed() {
+  desbloquearAudio();
+  const mOX = parallaxX * 3.5, mOY = parallaxY * 3.5;
+
+  // 1. Flores inferiores
+  const fl = detectarHoverFlor(mOX, mOY);
+  if (fl !== -1) {
+    vistaCompleta = false;
+    if (mouseButton === LEFT) {
+      if (florActiva === fl && florSecundaria === -1) {
+        florActiva = -1; brillitos = []; resetearCamara(); susurroPapel();
+      } else {
+        florActiva = fl; florSecundaria = -1;
+        brilloActual = 0; progresoRuta = 0; brillitos = [];
+        if (zoomActivo) enfocarTerritorio(fl);
+        notaFlor(fl);
+      }
+    } else if (mouseButton === RIGHT) {
+      if (florActiva === -1) {
+        florActiva = fl; brilloActual = 0; notaFlor(fl);
+      } else if (florSecundaria === fl) {
+        florSecundaria = -1;
+        if (zoomActivo) enfocarTerritorio(florActiva);
+        susurroPapel();
+      } else if (fl !== florActiva) {
+        florSecundaria = fl; brilloSecundario = 0;
+        if (zoomActivo) enfocarParTerritorios(florActiva, florSecundaria);
+        acordeCombinacion(florActiva, florSecundaria);
+      }
+    }
+    return false;
+  }
+
+  // 2. Tarjeta abierta
+  if (estaSobreTarjeta(mouseX, mouseY)) return false;
+
+  // 3. Territorios del mapa
+  const tr = detectarTerritorioEn(screenToMapX(mouseX), screenToMapY(mouseY));
+  if (tr !== -1) {
+    vistaCompleta = false;
+    if (mouseButton === LEFT) {
+      if (florActiva === tr && florSecundaria === -1 && zoomActivo) {
+        florActiva = -1; brillitos = []; resetearCamara(); susurroPapel();
+      } else {
+        florActiva = tr; florSecundaria = -1;
+        brilloActual = 0; progresoRuta = 0; brillitos = [];
+        enfocarTerritorio(tr);
+        notaFlor(tr);
+      }
+    } else if (mouseButton === RIGHT) {
+      if (florActiva === -1) {
+        florActiva = tr; brilloActual = 0;
+        enfocarTerritorio(tr); notaFlor(tr);
+      } else if (florSecundaria === tr) {
+        florSecundaria = -1; enfocarTerritorio(florActiva); susurroPapel();
+      } else if (tr !== florActiva) {
+        florSecundaria = tr; brilloSecundario = 0;
+        enfocarParTerritorios(florActiva, florSecundaria);
+        acordeCombinacion(florActiva, florSecundaria);
+      }
+    }
+    return false;
+  }
+
+  // 4. Mar / fondo: cierra la selección
+  if (zoomActivo || florActiva !== -1 || vistaCompleta) {
+    vistaCompleta = false;
+    florActiva = -1; florSecundaria = -1;
+    brillitos = [];
+    resetearCamara();
+    susurroPapel();
+  }
+  return false;
+}
+
+function keyPressed() {
+  desbloquearAudio();
+  if (keyCode === 27) { // ESC
+    vistaCompleta = false;
+    florActiva = -1; florSecundaria = -1;
+    brillitos = [];
+    resetearCamara();
+    susurroPapel();
+    return false;
+  }
+  if (key === ' ') { alternarVistaCompleta(); return false; }
+  if (key === 'l' || key === 'L') { lupaActiva = !lupaActiva; susurroPapel(); }
+  if (key === 'm' || key === 'M') { sonidoActivo = !sonidoActivo; if (sonidoActivo) susurroPapel(); }
+  if (key === 'c' || key === 'C') { modoCalibrar = !modoCalibrar; }
+}
+
+function alternarVistaCompleta() {
+  vistaCompleta = !vistaCompleta;
+  if (vistaCompleta) {
+    florActiva = -1; florSecundaria = -1;
+    brillitos = [];
+    resetearCamara();
+    acordeCompleto();
+  } else {
+    susurroPapel();
+  }
+}
+
+function detectarHoverFlor(offX, offY) {
+  const mx = mouseX - offX, my = mouseY - offY;
+  for (let i = 0; i < TOTAL; i++) {
+    if (dist(mx, my, florCenterX[i], florCenterY[i]) <= florRadio[i]) return i;
+  }
+  return -1;
+}
+
+function actualizarCursor(idx) {
+  if (lupaActiva) { noCursor(); return; }
+  cursor(idx !== -1 ? HAND : ARROW);
+}
+
+// ============================================================================
+// COMBINACIONES
+// ============================================================================
+function obtenerSinergia(a, b) {
+  const clave = min(a, b) + "-" + max(a, b);
+  const tabla = {
+    "0-1": ["Elixir de Serenidad Real: infusión violeta de aroma dulce usada en la corte de Berryland.",
+            "Calma profunda y lucidez mental", "Tinte rosado-violáceo luminoso"],
+    "0-2": ["Bálsamo de Brisa Costera: aceite aterciopelado que protege contra el salitre marino.",
+            "Regeneración cutánea ante el viento", "Fragancia cítrica y floral"],
+    "0-5": ["Suero Foto-Reactivo: pétalos translúcidos estabilizados con extracto de la capital.",
+            "Brillo diurno controlado", "Reactividad química suave"],
+    "1-5": ["Esencia de Polen Concentrado: destilado de alta potencia investigado en los laboratorios.",
+            "Amplifica reacciones alquímicas", "Cosecha estricta bajo luna llena"],
+    "1-7": ["Tintura de Eclipse: pigmento oscuro que absorbe luz y calor en plena noche.",
+            "Invisibilidad térmica nocturna", "Estabilidad sin luz solar"],
+    "2-6": ["Destilado de Viento Helado: combina resistencia a la sal con tolerancia bajo cero.",
+            "Protección extrema en travesías", "Aroma mentolado y salino"],
+    "3-7": ["Ceniza Ritual de Cráter: compuesto antiguo que retiene calor volcánico en ruinas.",
+            "Combustión lenta sin llama", "Aroma mineral intenso"],
+    "4-6": ["Brújula de Alta Montaña: guía natural utilizada por exploradores entre nieve y bosque.",
+            "Camuflaje en niebla y follaje", "Orientación magnética orgánica"],
+    "5-7": ["Núcleo Geotérmico Líquido: compuestos reactivos capaces de almacenar calor puro.",
+            "Fuente de energía en laboratorio", "Alta inestabilidad térmica"]
+  };
+  if (tabla[clave]) return tabla[clave];
+
+  const pA = PROPIEDADES[min(a, b)], pB = PROPIEDADES[max(a, b)];
+  return [
+    "Infusión Híbrida de " + NOMBRES_TERRITORIOS[min(a, b)] + " y " + NOMBRES_TERRITORIOS[max(a, b)] + ".",
+    pA[0] + " + " + pB[1].toLowerCase(),
+    pB[0] + " + " + pA[2].toLowerCase()
+  ];
+}
+
+// ============================================================================
+// RENDER DE CAPAS
+// ============================================================================
+function colorFlor(i, a) {
+  const c = COLORES[i];
+  return a === undefined ? color(c[0], c[1], c[2]) : color(c[0], c[1], c[2], a);
+}
+
+function calcularMarcoFlores() {
+  let minX = width, maxX = 0, minY = height, maxY = 0;
+  for (let i = 0; i < TOTAL; i++) {
+    minX = min(minX, florCenterX[i] - florRadio[i]);
+    maxX = max(maxX, florCenterX[i] + florRadio[i]);
+    minY = min(minY, florCenterY[i] - florRadio[i]);
+    maxY = max(maxY, florCenterY[i] + florRadio[i]);
+  }
+  const mX = 16, mY = 12;
+  marcoX = minX - mX;
+  marcoY = minY - mY;
+  marcoW = (maxX - minX) + mX * 2;
+  marcoH = (maxY - minY) + mY * 2;
+}
+
+function dibujarMarcoFlores() {
+  push();
+  dibujarMarcoPergamino(marcoX, marcoY, marcoW, marcoH,
+    color(248, 238, 218, 215), color(135, 92, 52, 195), 1);
+  pop();
+}
+
+function iluminarFlor(i, intensidad) {
+  if (!floresColor[i]) return;
+  const c = COLORES[i];
+  push();
+  noStroke();
+  for (let paso = 3; paso >= 1; paso--) {
+    const diam = florRadio[i] * (1.15 + paso * 0.38);
+    fill(c[0], c[1], c[2], (45 / paso) * intensidad);
+    ellipse(florCenterX[i], florCenterY[i], diam, diam);
+  }
+  blendMode(BLEND);
+  imageMode(CENTER);
+  tint(255, 255 * intensidad);
+  image(floresColor[i], florCenterX[i], florCenterY[i]);
+  pop();
+}
+
+function iluminarTerritorio(i, intensidad) {
+  const capa = territorios[i];
+  if (!capa) return;
+  const c = COLORES[i];
+  push();
+  blendMode(SCREEN);
+  tint(c[0], c[1], c[2], 145 * intensidad);
+  image(capa, -2, -2, width + 4, height + 4);
+  blendMode(BLEND);
+  tint(255, 255 * intensidad);
+  image(capa, 0, 0);
+  pop();
+}
+
+function generarBrillitosVistaCompleta() {
+  if (brillitos.length < 80) {
+    const idx = floor(random(TOTAL));
+    const pts = puntosTerritorios[idx];
+    if (pts.length > 0) {
+      const p = pts[floor(random(pts.length))];
+      brillitos.push(new Brillo(p.x, p.y, COLORES[idx]));
+    }
+  }
+}
+
+function actualizarYDibujarBrillitos(intensidad) {
+  if (!vistaCompleta) {
+    if (florActiva !== -1 && puntosTerritorios[florActiva].length > 0) {
+      for (let k = 0; k < 2; k++) {
+        if (brillitos.length < 65) {
+          const pts = puntosTerritorios[florActiva];
+          const p = pts[floor(random(pts.length))];
+          brillitos.push(new Brillo(p.x, p.y, COLORES[florActiva]));
+        }
+      }
+    }
+    if (florSecundaria !== -1 && puntosTerritorios[florSecundaria].length > 0) {
+      for (let k = 0; k < 2; k++) {
+        if (brillitos.length < 85) {
+          const pts = puntosTerritorios[florSecundaria];
+          const p = pts[floor(random(pts.length))];
+          brillitos.push(new Brillo(p.x, p.y, COLORES[florSecundaria]));
+        }
+      }
+    }
+  }
+
+  push();
+  blendMode(ADD);
+  for (let i = brillitos.length - 1; i >= 0; i--) {
+    const b = brillitos[i];
+    b.actualizar();
+    b.dibujar(intensidad);
+    if (b.estaMuerto()) brillitos.splice(i, 1);
+  }
+  pop();
+}
+
+function actualizarYDibujarPolvoAmbiente() {
+  push();
+  noStroke();
+  for (const p of polvoAmbiente) {
+    p.actualizar();
+    p.dibujar();
+  }
+  pop();
+}
+
+// ============================================================================
+// PROCESAMIENTO DE IMÁGENES (operan sobre píxeles RGBA)
+// ============================================================================
+function mezclarRGB(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+function convertirASepiaSoloRecorte(origen) {
+  const res = createImage(origen.width, origen.height);
+  const sO = [58, 36, 18], sM = [158, 118, 76], sC = [238, 222, 196];
+  origen.loadPixels();
+  res.loadPixels();
+  const n = origen.width * origen.height;
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    const r = origen.pixels[k], g = origen.pixels[k + 1], b = origen.pixels[k + 2], a = origen.pixels[k + 3];
+    if (a < 35 || (r > 245 && g > 245 && b > 245)) {
+      res.pixels[k] = 0; res.pixels[k + 1] = 0; res.pixels[k + 2] = 0; res.pixels[k + 3] = 0;
+    } else {
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const c = lum < 0.5 ? mezclarRGB(sO, sM, lum * 2) : mezclarRGB(sM, sC, (lum - 0.5) * 2);
+      res.pixels[k] = c[0]; res.pixels[k + 1] = c[1]; res.pixels[k + 2] = c[2]; res.pixels[k + 3] = a;
+    }
+  }
+  res.updatePixels();
+  return res;
+}
+
+function limpiarFondoRecorte(origen) {
+  const res = createImage(origen.width, origen.height);
+  origen.loadPixels();
+  res.loadPixels();
+  const n = origen.width * origen.height;
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    const r = origen.pixels[k], g = origen.pixels[k + 1], b = origen.pixels[k + 2], a = origen.pixels[k + 3];
+    if (a < 35 || (r > 245 && g > 245 && b > 245)) {
+      res.pixels[k] = 0; res.pixels[k + 1] = 0; res.pixels[k + 2] = 0; res.pixels[k + 3] = 0;
+    } else {
+      res.pixels[k] = r; res.pixels[k + 1] = g; res.pixels[k + 2] = b; res.pixels[k + 3] = a;
+    }
+  }
+  res.updatePixels();
+  return res;
+}
+
+function obtenerLimitesTransparentes(img) {
+  img.loadPixels();
+  let minX = img.width, minY = img.height, maxX = 0, maxY = 0, encontrado = false;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (img.pixels[(y * img.width + x) * 4 + 3] > 35) {
+        minX = min(minX, x); maxX = max(maxX, x);
+        minY = min(minY, y); maxY = max(maxY, y);
+        encontrado = true;
+      }
+    }
+  }
+  if (!encontrado) return [0, 0, img.width, img.height];
+  return [minX, minY, maxX - minX + 1, maxY - minY + 1];
+}
+
+function extraerPuntosTerritorio(img, destino, idx) {
+  img.loadPixels();
+  const paso = 5;
+  let sumX = 0, sumY = 0, conteo = 0;
+  let minX = img.width, maxX = 0, minY = img.height, maxY = 0;
+
+  for (let y = 0; y < img.height; y += paso) {
+    for (let x = 0; x < img.width; x += paso) {
+      if (img.pixels[(y * img.width + x) * 4 + 3] > 150) {
+        destino.push(createVector(x, y));
+        sumX += x; sumY += y; conteo++;
+        minX = min(minX, x); maxX = max(maxX, x);
+        minY = min(minY, y); maxY = max(maxY, y);
+      }
+    }
+  }
+
+  if (conteo > 0) {
+    centroX[idx] = sumX / conteo;
+    centroY[idx] = sumY / conteo;
+    const ancho = max(80, maxX - minX);
+    const alto = max(80, maxY - minY);
+    zoomTerritorio[idx] = constrain(min(620 / ancho, 500 / alto), 1.55, 2.15);
+  }
+}
+
+// ============================================================================
+// TIPOGRAFÍA
+// ============================================================================
+function fuente(size) {
+  textFont(FUENTE);
+  textStyle(ITALIC);
+  textSize(size);
+}
+
+function dibujarGuiaCalibracion() {
+  push();
+  noFill();
+  stroke(220, 40, 40);
+  strokeWeight(2);
+  for (let i = 0; i < TOTAL; i++) {
+    ellipse(florCenterX[i], florCenterY[i], florRadio[i] * 2, florRadio[i] * 2);
+  }
+  pop();
+}
+
+// ============================================================================
+// SONIDO (Web Audio API)
+// ============================================================================
+function desbloquearAudio() {
+  if (!actx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    actx = new AC();
+  }
+  if (actx.state === "suspended") actx.resume();
+  return actx;
+}
+
+function reproducirBuffer(buf) {
+  const ctx = desbloquearAudio();
+  if (!ctx) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  src.start();
+}
+
+function sintetizarTono(freqs, duracion, volumen) {
+  if (!sonidoActivo) return;
+  const ctx = desbloquearAudio();
+  if (!ctx) return;
+  const sr = ctx.sampleRate;
+  const n = Math.floor(sr * duracion);
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const env = Math.exp(-t * 5.2) * Math.min(1, t * 80);
+    let suma = 0;
+    for (const f of freqs) suma += Math.sin(2 * Math.PI * f * t);
+    d[i] = (suma / freqs.length) * env * volumen;
+  }
+  reproducirBuffer(buf);
+}
+
+function susurroPapel() {
+  if (!sonidoActivo) return;
+  const ctx = desbloquearAudio();
+  if (!ctx) return;
+  const sr = ctx.sampleRate;
+  const n = Math.floor(sr * 0.14);
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  let previo = 0;
+  for (let i = 0; i < n; i++) {
+    const env = Math.sin((i / n) * Math.PI);
+    const ruido = Math.random() * 2 - 1;
+    const filtrado = (ruido - previo) * 0.35;
+    previo = ruido;
+    d[i] = filtrado * env * 0.22;
+  }
+  reproducirBuffer(buf);
+}
+
+function notaFlor(i) {
+  sintetizarTono([NOTAS[i], NOTAS[i] * 1.5], 0.45, 0.14);
+}
+
+function acordeCombinacion(a, b) {
+  const f1 = NOTAS[a], f2 = NOTAS[b];
+  sintetizarTono([f1, f2, (f1 + f2) * 0.75], 0.65, 0.12);
+}
+
+function acordeCompleto() {
+  sintetizarTono([523.25, 659.25, 783.99, 1046.50], 0.85, 0.10);
+}
+
+// ============================================================================
+// CLASES
+// ============================================================================
+class Brillo {
+  constructor(x, y, c) {
+    this.x = x + random(-3, 3);
+    this.y = y + random(-3, 3);
+    this.vy = random(-0.35, -0.08);
+    this.tamMax = random(5, 12);
+    this.vida = 0;
+    this.vidaMax = random(35, 70);
+    this.c = c;
+  }
+
+  actualizar() { this.y += this.vy; this.vida++; }
+
+  dibujar(intensidadGlobal) {
+    const pr = this.vida / this.vidaMax;
+    const alfa = Math.sin(pr * PI) * 255 * intensidadGlobal;
+    const r = Math.sin(pr * PI) * this.tamMax;
+
+    noStroke();
+    fill(this.c[0], this.c[1], this.c[2], alfa * 0.55);
+    ellipse(this.x, this.y, r * 1.5, r * 1.5);
+
+    stroke(255, 250, 235, alfa);
+    strokeWeight(1.4);
+    line(this.x - r, this.y, this.x + r, this.y);
+    line(this.x, this.y - r, this.x, this.y + r);
+
+    const d = r * 0.45;
+    strokeWeight(1);
+    line(this.x - d, this.y - d, this.x + d, this.y + d);
+    line(this.x - d, this.y + d, this.x + d, this.y - d);
+  }
+
+  estaMuerto() { return this.vida >= this.vidaMax; }
+}
+
+class ParticulaAmbiente {
+  constructor() {
+    this.x = random(width);
+    this.y = random(height);
+    this.vx = random(-0.15, 0.15);
+    this.vy = random(-0.22, -0.04);
+    this.tam = random(1.8, 3.8);
+    this.fase = random(TWO_PI);
+  }
+
+  actualizar() {
+    this.x += this.vx + Math.sin(frameCount * 0.015 + this.fase) * 0.12;
+    this.y += this.vy;
+    if (this.y < -10) { this.y = height + 10; this.x = random(width); }
+    if (this.x < -10) this.x = width + 10;
+    if (this.x > width + 10) this.x = -10;
+  }
+
+  dibujar() {
+    const alfa = 45 + 35 * Math.sin(frameCount * 0.03 + this.fase);
+    noStroke();
+    fill(238, 206, 145, alfa);
+    ellipse(this.x, this.y, this.tam, this.tam);
+  }
+}
+</script>
+</body>
+</html>
